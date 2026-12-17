@@ -1,20 +1,24 @@
-// Intentionally thin. Part of the task is to introduce proper typing
-// across the frontend instead of the `any` usage in the component.
-
-export interface Employee {
-  id: number;
-  name: string;
-  annualQuota: number;
-}
+import { LeaveStatus } from './leave-status';
+import { LeaveType } from './leave-type';
 
 export interface LeaveRequest {
   id: number;
   employeeId: number;
-  // Populated by the API on reads; absent on the response to a create.
-  employee?: Employee;
-  type: number;
+  employeeName: string;
+  type: LeaveType;
+  /** ISO date string. */
   startDate: string;
+  /** ISO date string. */
   endDate: string;
-  status: number;
   days: number;
+  status: LeaveStatus;
+}
+
+export interface CreateLeaveRequest {
+  employeeId: number;
+  type: LeaveType;
+  /** Formatted as yyyy-MM-dd. */
+  startDate: string;
+  /** Formatted as yyyy-MM-dd. */
+  endDate: string;
 }
