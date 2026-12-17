@@ -14,3 +14,9 @@
 - **`mat-table` cell rows are `any`:** with `strictTemplates`, `typeLabels[r.type]` failed because `let r` in `*matCellDef` is untyped. Instead of casting, a small `TypedCellDefDirective` (`*matCellDef="let r; rowsOf: requests()"`) adds a template context guard; verified by a deliberate typo that the compiler now rejects.
 - **Spec typing:** `new HttpErrorResponse({ status: 0 })` in a helper typed as `HttpStatusCode` did not compile (0 is not an enum member); the helper takes `number`.
 - **Validators on purpose left out:** no "start date in the future" validator, since past dates are allowed by the backend rules.
+
+## Approve/reject feedback (Stage 4, part 3)
+
+- **Pending state:** a first draft kept a single `approving` boolean on the component, which put every row's button into a spinner at once. Replaced with a `Set<number>` of in-flight ids in the store, set and cleared inside `defer`/`finalize`, so a cancelled or failed call also clears it.
+- **Approve and reject share one path:** instead of two copies of the pending/replace/error logic, the store has a private `decide(id, call)` and the component a single `decide()` that maps success and errors to a snackbar.
+- **Error messages:** fixed strings per status were the first idea; once the backend contract settled, 400/409 show the server's `detail` (e.g. the balance no longer fits) and fall back to the fixed text when it is missing. 404 and anything else stay fixed.
