@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 
 import { ProblemDetails } from '../models';
-import { GENERIC_ERROR_MESSAGE } from '../shared/http/server-error-messages';
+import { FORBIDDEN_MESSAGE, GENERIC_ERROR_MESSAGE, SIGN_IN_AGAIN_MESSAGE } from '../shared/http/server-error-messages';
 import { ALREADY_PROCESSED_MESSAGE, NOT_FOUND_MESSAGE, decisionErrorMessage } from './decision-error-message';
 
 describe('decisionErrorMessage', () => {
@@ -29,6 +29,21 @@ describe('decisionErrorMessage', () => {
 
   it('maps a 404 to the not-found message', () => {
     expect(decisionErrorMessage(httpError(HttpStatusCode.NotFound))).toBe(NOT_FOUND_MESSAGE);
+  });
+
+  it('asks the user to sign in again on a 401', () => {
+    expect(decisionErrorMessage(httpError(HttpStatusCode.Unauthorized))).toBe(SIGN_IN_AGAIN_MESSAGE);
+  });
+
+  it('shows the server detail for a 403 (own request)', () => {
+    const body = problem(HttpStatusCode.Forbidden, "You can't decide on your own leave request.");
+    expect(decisionErrorMessage(httpError(HttpStatusCode.Forbidden, body))).toBe(
+      "You can't decide on your own leave request."
+    );
+  });
+
+  it('falls back to the permission message for a 403 without detail', () => {
+    expect(decisionErrorMessage(httpError(HttpStatusCode.Forbidden))).toBe(FORBIDDEN_MESSAGE);
   });
 
   it('uses the generic message for anything else', () => {

@@ -1,7 +1,12 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 
 import { ProblemDetails, ValidationProblemDetails } from '../../models';
-import { GENERIC_ERROR_MESSAGE, serverErrorMessages } from './server-error-messages';
+import {
+  FORBIDDEN_MESSAGE,
+  GENERIC_ERROR_MESSAGE,
+  SIGN_IN_AGAIN_MESSAGE,
+  serverErrorMessages
+} from './server-error-messages';
 
 describe('serverErrorMessages', () => {
   function httpError(status: number, error: unknown): HttpErrorResponse {
@@ -41,6 +46,25 @@ describe('serverErrorMessages', () => {
     expect(serverErrorMessages(httpError(HttpStatusCode.Conflict, body))).toEqual([
       'The employee already has a request between 2026-03-01 and 2026-03-03.'
     ]);
+  });
+
+  it('asks the user to sign in again on a 401, whatever the body says', () => {
+    const body: ProblemDetails = { title: 'Unauthorized', status: HttpStatusCode.Unauthorized, detail: 'Token expired.' };
+
+    expect(serverErrorMessages(httpError(HttpStatusCode.Unauthorized, body))).toEqual([SIGN_IN_AGAIN_MESSAGE]);
+  });
+
+  it('returns the detail of a 403, else the permission message', () => {
+    const body: ProblemDetails = {
+      title: 'Forbidden',
+      status: HttpStatusCode.Forbidden,
+      detail: 'Employees can only create leave requests for themselves.'
+    };
+
+    expect(serverErrorMessages(httpError(HttpStatusCode.Forbidden, body))).toEqual([
+      'Employees can only create leave requests for themselves.'
+    ]);
+    expect(serverErrorMessages(httpError(HttpStatusCode.Forbidden, null))).toEqual([FORBIDDEN_MESSAGE]);
   });
 
   it('falls back to a generic message when there is no usable body', () => {
