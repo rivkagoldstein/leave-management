@@ -1,0 +1,18 @@
+.fields {
+  display: flex;
+  flex-direction: column;
+  min-width: 360px;
+}
+
+.dates {
+  display: flex;
+  gap: 16px;
+}
+
+.hint {
+  margin: 0 0 16px;
+}
+
+mat-error {
+  margin-bottom: 8px;
+}
