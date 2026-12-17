@@ -38,7 +38,33 @@
     <th mat-header-cell *matHeaderCellDef></th>
     <td mat-cell *matCellDef="let r; rowsOf: requests()">
       @if (r.status === LeaveStatus.Pending) {
-        <button mat-stroked-button type="button" (click)="approve.emit(r.id)">Approve</button>
+        <div class="actions">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="pendingIds().has(r.id)"
+            (click)="decide(r.id, Decision.Approve)"
+          >
+            @if (isSaving(r.id, Decision.Approve)) {
+              <mat-spinner diameter="18" aria-label="Approving" />
+            } @else {
+              Approve
+            }
+          </button>
+          <button
+            mat-button
+            color="warn"
+            type="button"
+            [disabled]="pendingIds().has(r.id)"
+            (click)="decide(r.id, Decision.Reject)"
+          >
+            @if (isSaving(r.id, Decision.Reject)) {
+              <mat-spinner diameter="18" aria-label="Rejecting" />
+            } @else {
+              Reject
+            }
+          </button>
+        </div>
       }
     </td>
   </ng-container>

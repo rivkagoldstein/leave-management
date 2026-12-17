@@ -11,5 +11,10 @@
     <button mat-button type="button" (click)="reload()">Retry</button>
   </p>
 } @else {
-  <app-leave-requests-table [requests]="requests()" (approve)="approve($event)" />
+  <app-leave-requests-table
+    [requests]="requests()"
+    [pendingIds]="pendingIds()"
+    (approve)="approve($event)"
+    (reject)="reject($event)"
+  />
 }

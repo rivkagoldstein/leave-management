@@ -89,4 +89,16 @@ describe('LeaveRequestsApi', () => {
 
     expect(error).toEqual(problem);
   });
+
+  it('reject() POSTs to the reject endpoint and returns the updated request', () => {
+    const rejected: LeaveRequest = { ...pendingRequest, status: LeaveStatus.Rejected };
+    let result: LeaveRequest | undefined;
+    api.reject(pendingRequest.id).subscribe((request) => (result = request));
+
+    const req = http.expectOne(`${baseUrl}/${pendingRequest.id}/reject`);
+    expect(req.request.method).toBe('POST');
+    req.flush(rejected);
+
+    expect(result).toEqual(rejected);
+  });
 });

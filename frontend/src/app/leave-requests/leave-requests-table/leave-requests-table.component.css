@@ -2,6 +2,11 @@ table {
   width: 100%;
 }
 
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
 .empty {
   padding: 16px;
 }
