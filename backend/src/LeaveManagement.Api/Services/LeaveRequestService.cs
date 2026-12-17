@@ -41,6 +41,11 @@ public sealed class LeaveRequestService
 
         var requested = new DateRange(command.StartDate, command.EndDate);
 
+        var overlapping = await FindOverlapAsync(employee.Id, requested, ct);
+        if (overlapping is not null)
+            return Error.Conflict(
+                $"The employee already has a pending or approved request from {overlapping.Value.Start:yyyy-MM-dd} to {overlapping.Value.End:yyyy-MM-dd}.");
+
         if (command.Type == LeaveType.Vacation && await ExceedsBalanceAsync(employee, requested, ct))
             return Error.Validation("Not enough vacation balance.");
 
@@ -60,26 +65,20 @@ public sealed class LeaveRequestService
         return request.ToResponse(employee.Name);
     }
 
+    private Task<DateRange?> FindOverlapAsync(int employeeId, DateRange requested, CancellationToken ct) =>
+        _db.LeaveRequests
+            .AsNoTracking()
+            .Active(employeeId)
+            .Where(r => r.StartDate <= requested.End && r.EndDate >= requested.Start)
+            .OrderBy(r => r.StartDate)
+            .Select(r => (DateRange?)new DateRange(r.StartDate, r.EndDate))
+            .FirstOrDefaultAsync(ct);
+
     private async Task<bool> ExceedsBalanceAsync(Employee employee, DateRange requested, CancellationToken ct)
     {
-        var reserved = await ReservedVacationAsync(employee.Id, requested.Start.Year, requested.End.Year, ct);
+        var reserved = await _db.LeaveRequests.ReservedVacationAsync(
+            employee.Id, requested.Start.Year, requested.End.Year, ct);
         return LeaveBalance.Exceeds(employee.AnnualQuota, reserved, requested);
-    }
-
-    private async Task<List<DateRange>> ReservedVacationAsync(int employeeId, int fromYear, int toYear, CancellationToken ct)
-    {
-        var firstDay = new DateOnly(fromYear, 1, 1);
-        var lastDay = new DateOnly(toYear, 12, 31);
-
-        return await _db.LeaveRequests
-            .AsNoTracking()
-            .Where(r => r.EmployeeId == employeeId
-                        && r.Type == LeaveType.Vacation
-                        && r.Status != LeaveStatus.Rejected
-                        && r.StartDate <= lastDay
-                        && r.EndDate >= firstDay)
-            .Select(r => new DateRange(r.StartDate, r.EndDate))
-            .ToListAsync(ct);
     }
 
     private static IQueryable<LeaveRequestResponse> ProjectToResponse(IQueryable<LeaveRequest> query) =>

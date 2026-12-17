@@ -142,6 +142,56 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
         Assert.Equal(ErrorType.Validation, result.Error?.Type);
     }
 
+    [Theory]
+    [InlineData(LeaveStatus.Pending, LeaveType.Vacation)]
+    [InlineData(LeaveStatus.Approved, LeaveType.Sick)]
+    public async Task Create_OverlappingActiveRequest_ReturnsConflict(LeaveStatus status, LeaveType type)
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5), status, type);
+
+        var result = await CreateVacation(db, employee, new DateOnly(2026, 3, 5), new DateOnly(2026, 3, 6));
+
+        Assert.Equal(ErrorType.Conflict, result.Error?.Type);
+        Assert.Contains("2026-03-01", result.Error!.Detail);
+    }
+
+    [Fact]
+    public async Task Create_OverlappingRejectedRequest_Succeeds()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5), LeaveStatus.Rejected);
+
+        var result = await CreateVacation(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5));
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Create_AdjacentRequest_DoesNotOverlap()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5), LeaveStatus.Approved);
+
+        var result = await CreateVacation(db, employee, new DateOnly(2026, 3, 6), new DateOnly(2026, 3, 7));
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Create_InThePast_IsAllowed()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+
+        var result = await CreateVacation(db, employee, new DateOnly(2020, 1, 1), new DateOnly(2020, 1, 2));
+
+        Assert.True(result.IsSuccess);
+    }
+
     [Fact]
     public async Task GetAll_OrdersByStartDateDescending()
     {
