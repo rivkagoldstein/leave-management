@@ -1,12 +1,13 @@
-using System.Text.Json.Serialization;
+using FluentValidation;
+using LeaveManagement.Api.Contracts;
 using LeaveManagement.Api.Data;
+using LeaveManagement.Api.Services;
+using LeaveManagement.Api.Validation;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// PostgreSQL by default — `docker compose up` brings one up next to the API.
-// No Docker on the machine? Set Database:Provider=Sqlite and the app runs
-// against a local file instead. See the README.
+// PostgreSQL by default; Database:Provider=Sqlite runs against a local file (see README).
 var useSqlite = string.Equals(
     builder.Configuration["Database:Provider"], "Sqlite", StringComparison.OrdinalIgnoreCase);
 
@@ -18,12 +19,12 @@ builder.Services.AddDbContext<LeaveDbContext>(options =>
         options.UseNpgsql(builder.Configuration.GetConnectionString("Leave"));
 });
 
-// POC returns EF entities straight from the controller, which have circular
-// navigations (LeaveRequest <-> Employee). Tolerate the cycles so the app runs;
-// returning DTOs instead is a fair improvement for a candidate to suggest.
-builder.Services.AddControllers()
-    .AddJsonOptions(o =>
-        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+builder.Services.AddScoped<LeaveRequestService>();
+builder.Services.AddScoped<EmployeeService>();
+builder.Services.AddSingleton<IValidator<CreateLeaveRequest>, CreateLeaveRequestValidator>();
+
+builder.Services.AddProblemDetails();
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -44,6 +45,8 @@ using (var scope = app.Services.CreateScope())
     LeaveDbContext.Seed(db);
 }
 
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("AllowAngular");
@@ -51,5 +54,4 @@ app.MapControllers();
 
 app.Run();
 
-// Exposed so the integration tests can reference the entry point.
 public partial class Program { }
