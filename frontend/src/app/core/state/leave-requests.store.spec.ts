@@ -1,3 +1,4 @@
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 
@@ -22,7 +23,7 @@ describe('LeaveRequestsStore', () => {
   let store: LeaveRequestsStore;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<LeaveRequestsApi>('LeaveRequestsApi', ['getAll', 'create', 'approve']);
+    api = jasmine.createSpyObj<LeaveRequestsApi>('LeaveRequestsApi', ['getAll', 'create', 'approve', 'reject']);
     TestBed.configureTestingModule({
       providers: [{ provide: LeaveRequestsApi, useValue: api }]
     });
@@ -90,6 +91,47 @@ describe('LeaveRequestsStore', () => {
       expect(store.requests()).toEqual([approved, other]);
       expect(store.requests()[1]).toBe(other);
       expect(api.getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks only that request as pending while the call is in flight', () => {
+      seed([pending, other]);
+      const response = new Subject<LeaveRequest>();
+      api.approve.and.returnValue(response);
+
+      store.approve(pending.id).subscribe();
+      expect(store.pendingIds().has(pending.id)).toBeTrue();
+      expect(store.pendingIds().has(other.id)).toBeFalse();
+
+      response.next({ ...pending, status: LeaveStatus.Approved });
+      response.complete();
+      expect(store.pendingIds().size).toBe(0);
+    });
+
+    it('keeps the row, clears pending and surfaces a 409 to the caller', () => {
+      seed([pending]);
+      const conflict = new HttpErrorResponse({ status: HttpStatusCode.Conflict });
+      api.approve.and.returnValue(throwError(() => conflict));
+      let error: unknown;
+
+      store.approve(pending.id).subscribe({ error: (e: unknown) => (error = e) });
+
+      expect(error).toBe(conflict);
+      expect(store.requests()).toEqual([pending]);
+      expect(store.pendingIds().size).toBe(0);
+    });
+  });
+
+  describe('reject()', () => {
+    it('replaces the row with the rejected request and clears pending', () => {
+      seed([pending, other]);
+      const rejected: LeaveRequest = { ...pending, status: LeaveStatus.Rejected };
+      api.reject.and.returnValue(of(rejected));
+
+      store.reject(pending.id).subscribe();
+
+      expect(api.reject).toHaveBeenCalledOnceWith(pending.id);
+      expect(store.requests()).toEqual([rejected, other]);
+      expect(store.pendingIds().size).toBe(0);
     });
   });
 });

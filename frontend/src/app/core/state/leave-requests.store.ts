@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, finalize, tap } from 'rxjs';
+import { Observable, defer, finalize, tap } from 'rxjs';
 
 import { CreateLeaveRequest, LeaveRequest } from '../../models';
 import { LeaveRequestsApi } from '../api/leave-requests.api';
@@ -13,10 +13,13 @@ export class LeaveRequestsStore {
   private readonly requestsState = signal<LeaveRequest[]>([]);
   private readonly loadingState = signal(false);
   private readonly errorState = signal<string | null>(null);
+  private readonly pendingIdsState = signal<ReadonlySet<number>>(new Set());
 
   readonly requests = this.requestsState.asReadonly();
   readonly loading = this.loadingState.asReadonly();
   readonly error = this.errorState.asReadonly();
+  /** Ids of requests with an approve/reject call in flight. */
+  readonly pendingIds = this.pendingIdsState.asReadonly();
 
   load(): void {
     this.loadingState.set(true);
@@ -38,7 +41,34 @@ export class LeaveRequestsStore {
   }
 
   approve(id: number): Observable<LeaveRequest> {
-    return this.api.approve(id).pipe(tap((updated) => this.replace(updated)));
+    return this.decide(id, this.api.approve(id));
+  }
+
+  reject(id: number): Observable<LeaveRequest> {
+    return this.decide(id, this.api.reject(id));
+  }
+
+  /** Marks the row pending for the call's lifetime and swaps in the server's version on success. */
+  private decide(id: number, call: Observable<LeaveRequest>): Observable<LeaveRequest> {
+    return defer(() => {
+      this.setPending(id, true);
+      return call.pipe(
+        tap((updated) => this.replace(updated)),
+        finalize(() => this.setPending(id, false))
+      );
+    });
+  }
+
+  private setPending(id: number, pending: boolean): void {
+    this.pendingIdsState.update((ids) => {
+      const next = new Set(ids);
+      if (pending) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }
 
   private replace(updated: LeaveRequest): void {
