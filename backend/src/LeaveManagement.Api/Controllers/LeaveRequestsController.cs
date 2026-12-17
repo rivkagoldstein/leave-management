@@ -55,15 +55,7 @@ public class LeaveRequestsController : ControllerBase
 
         var days = (dto.EndDate - dto.StartDate).Days + 1;
 
-        // How many vacation days has the employee already used this year?
-        var used = _db.LeaveRequests
-            .Where(r => r.EmployeeId == dto.EmployeeId
-                        && r.Type == LeaveType.Vacation
-                        && r.Status == LeaveStatus.Approved)
-            .Sum(r => r.Days);
-
-        // Make sure the request does not exceed the quota.
-        if (dto.Type == LeaveType.Vacation && days > employee.AnnualQuota)
+        if (dto.Type == LeaveType.Vacation && ExceedsAnnualQuota(employee, dto.StartDate, dto.EndDate))
         {
             return BadRequest("Not enough vacation balance");
         }
@@ -82,5 +74,36 @@ public class LeaveRequestsController : ControllerBase
         _db.SaveChanges();
 
         return Ok(request);
+    }
+
+    private bool ExceedsAnnualQuota(Employee employee, DateTime start, DateTime end)
+    {
+        var firstDay = new DateTime(start.Year, 1, 1);
+        var lastDay = new DateTime(end.Year, 12, 31);
+
+        var reserved = _db.LeaveRequests
+            .Where(r => r.EmployeeId == employee.Id
+                        && r.Type == LeaveType.Vacation
+                        && r.Status != LeaveStatus.Rejected
+                        && r.StartDate <= lastDay
+                        && r.EndDate >= firstDay)
+            .Select(r => new { r.StartDate, r.EndDate })
+            .ToList();
+
+        for (var year = start.Year; year <= end.Year; year++)
+        {
+            var used = reserved.Sum(r => DaysInYear(r.StartDate, r.EndDate, year));
+            if (used + DaysInYear(start, end, year) > employee.AnnualQuota)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int DaysInYear(DateTime start, DateTime end, int year)
+    {
+        var from = start.Date > new DateTime(year, 1, 1) ? start.Date : new DateTime(year, 1, 1);
+        var to = end.Date < new DateTime(year, 12, 31) ? end.Date : new DateTime(year, 12, 31);
+        return Math.Max(0, (to - from).Days + 1);
     }
 }
