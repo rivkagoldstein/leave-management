@@ -37,7 +37,7 @@
   <ng-container matColumnDef="actions">
     <th mat-header-cell *matHeaderCellDef></th>
     <td mat-cell *matCellDef="let r; rowsOf: requests()">
-      @if (r.status === LeaveStatus.Pending) {
+      @if (canDecideOn(r)) {
         <div class="actions">
           <button
             mat-stroked-button
@@ -69,9 +69,9 @@
     </td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="columns"></tr>
-  <tr mat-row *matRowDef="let row; columns: columns"></tr>
+  <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+  <tr mat-row *matRowDef="let row; columns: columns()"></tr>
   <tr class="mat-row" *matNoDataRow>
-    <td class="mat-cell empty" [attr.colspan]="columns.length">No leave requests yet.</td>
+    <td class="mat-cell empty" [attr.colspan]="columns().length">No leave requests yet.</td>
   </tr>
 </table>

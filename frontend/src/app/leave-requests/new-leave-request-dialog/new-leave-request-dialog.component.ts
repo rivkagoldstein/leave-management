@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
 
 import { EmployeesApi } from '../../core/api/employees.api';
+import { AuthService } from '../../core/auth/auth.service';
 import { LeaveRequestsStore } from '../../core/state/leave-requests.store';
 import { EmployeeBalance, LEAVE_TYPE_LABELS, LeaveRequest, LeaveType } from '../../models';
 import { DATE_RANGE_ERROR, dateRangeValidator } from '../../shared/dates/date-range.validator';
@@ -45,6 +46,7 @@ interface BalanceQuery {
 export class NewLeaveRequestDialogComponent {
   private readonly store = inject(LeaveRequestsStore);
   private readonly employeesApi = inject(EmployeesApi);
+  private readonly auth = inject(AuthService);
   private readonly dialogRef = inject<MatDialogRef<NewLeaveRequestDialogComponent, LeaveRequest>>(MatDialogRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -98,6 +100,15 @@ export class NewLeaveRequestDialogComponent {
     ),
     { initialValue: null as EmployeeBalance | null }
   );
+
+  constructor() {
+    // Employees may only request leave for themselves (the server enforces it too), so the choice is fixed.
+    const user = this.auth.currentUser();
+    if (user !== null && !this.auth.isManager()) {
+      this.form.controls.employeeId.setValue(user.employeeId);
+      this.form.controls.employeeId.disable();
+    }
+  }
 
   protected submit(): void {
     const { employeeId, type, startDate, endDate } = this.form.getRawValue();

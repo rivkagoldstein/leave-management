@@ -6,6 +6,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, filter } from 'rxjs';
 
+import { AuthService } from '../core/auth/auth.service';
 import { LeaveRequestsStore } from '../core/state/leave-requests.store';
 import { LEAVE_STATUS_LABELS, LeaveRequest } from '../models';
 import { decisionErrorMessage } from './decision-error-message';
@@ -32,6 +33,12 @@ export class LeaveRequestsComponent implements OnInit {
   protected readonly loading = this.store.loading;
   protected readonly error = this.store.error;
   protected readonly pendingIds = this.store.pendingIds;
+  protected readonly currentUser = inject(AuthService).currentUser;
+
+  constructor() {
+    // Dialogs live outside the routed view; leaving the page (e.g. on sign-out) must not leave one open.
+    this.destroyRef.onDestroy(() => this.dialog.closeAll());
+  }
 
   ngOnInit(): void {
     this.reload();

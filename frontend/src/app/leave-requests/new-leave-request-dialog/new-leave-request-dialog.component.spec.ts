@@ -1,12 +1,15 @@
 import { HttpStatusCode, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { EMPTY } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
 import { LeaveRequestsStore } from '../../core/state/leave-requests.store';
-import { EmployeeBalance, LeaveRequest, LeaveStatus, LeaveType, ProblemDetails } from '../../models';
+import { AuthUser, EmployeeBalance, LeaveRequest, LeaveStatus, LeaveType, ProblemDetails, Role } from '../../models';
 import { NewLeaveRequestDialogComponent } from './new-leave-request-dialog.component';
 
 describe('NewLeaveRequestDialogComponent', () => {
@@ -23,6 +26,10 @@ describe('NewLeaveRequestDialogComponent', () => {
     status: LeaveStatus.Pending
   };
 
+  const manager: AuthUser = { employeeId: 3, name: 'Noa Bar', role: Role.Manager };
+  const employee: AuthUser = { employeeId: 7, name: 'Dana Levi', role: Role.Employee };
+  const currentUser = signal<AuthUser | null>(manager);
+
   let fixture: ComponentFixture<NewLeaveRequestDialogComponent>;
   let http: HttpTestingController;
   let dialogRef: jasmine.SpyObj<MatDialogRef<NewLeaveRequestDialogComponent, LeaveRequest>>;
@@ -35,10 +42,15 @@ describe('NewLeaveRequestDialogComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideNoopAnimations(),
-        { provide: MatDialogRef, useValue: dialogRef }
+        { provide: MatDialogRef, useValue: dialogRef },
+        {
+          provide: AuthService,
+          useValue: { currentUser, isManager: () => currentUser()?.role === Role.Manager, loggedOut$: EMPTY }
+        }
       ]
     });
     http = TestBed.inject(HttpTestingController);
+    currentUser.set(manager);
     fixture = TestBed.createComponent(NewLeaveRequestDialogComponent);
     fixture.detectChanges();
     http.expectOne(employeesUrl).flush([{ id: 7, name: 'Dana Levi', annualQuota: 20 }]);
@@ -140,5 +152,40 @@ describe('NewLeaveRequestDialogComponent', () => {
     fillValidForm(LeaveType.Unpaid);
 
     http.expectNone((r) => r.url.endsWith('/balance'));
+  });
+
+  it('lets a manager pick any employee', () => {
+    expect(form().controls.employeeId.enabled).toBeTrue();
+    expect(form().controls.employeeId.value).toBeNull();
+  });
+
+  describe('as an employee', () => {
+    beforeEach(() => {
+      currentUser.set(employee);
+      fixture = TestBed.createComponent(NewLeaveRequestDialogComponent);
+      fixture.detectChanges();
+      http.expectOne(employeesUrl).flush([{ id: employee.employeeId, name: employee.name, annualQuota: 20 }]);
+      fixture.detectChanges();
+    });
+
+    it('fixes the employee to the signed-in user', async () => {
+      // mat-select picks up the selected option's label asynchronously.
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const select: HTMLElement = fixture.nativeElement.querySelector('mat-select[formControlName="employeeId"]');
+
+      expect(form().controls.employeeId.disabled).toBeTrue();
+      expect(form().controls.employeeId.value).toBe(employee.employeeId);
+      expect(select.textContent).toContain(employee.name);
+    });
+
+    it('submits the request for themselves', () => {
+      form().patchValue({ type: LeaveType.Sick, startDate: new Date(2026, 2, 1), endDate: new Date(2026, 2, 3) });
+      fixture.detectChanges();
+
+      submit();
+
+      expect(http.expectOne(leaveRequestsUrl).request.body.employeeId).toBe(employee.employeeId);
+    });
   });
 });
