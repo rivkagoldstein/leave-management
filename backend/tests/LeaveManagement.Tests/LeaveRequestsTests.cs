@@ -1,4 +1,5 @@
 using LeaveManagement.Api.Controllers;
+using LeaveManagement.Api.Data;
 using LeaveManagement.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -7,6 +8,8 @@ namespace LeaveManagement.Tests;
 
 public class LeaveRequestsTests : IClassFixture<TestDatabase>
 {
+    private const int AnnualQuota = 20;
+
     private readonly TestDatabase _database;
 
     public LeaveRequestsTests(TestDatabase database)
@@ -17,24 +20,11 @@ public class LeaveRequestsTests : IClassFixture<TestDatabase>
     [Fact]
     public void Create_WithinQuota_Succeeds()
     {
-        // Arrange
         using var db = _database.NewDb();
-        var emp = new Employee { Name = "Test Emp", AnnualQuota = 20 };
-        db.Employees.Add(emp);
-        db.SaveChanges();
+        var employee = AddEmployee(db);
 
-        var controller = new LeaveRequestsController(db);
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 3));
 
-        // Act: request 3 days, well within the quota.
-        var result = controller.Create(new CreateLeaveRequestDto
-        {
-            EmployeeId = emp.Id,
-            Type = LeaveType.Vacation,
-            StartDate = new DateTime(2026, 3, 1),
-            EndDate = new DateTime(2026, 3, 3)
-        });
-
-        // Assert
         Assert.IsType<OkObjectResult>(result);
         Assert.Single(db.LeaveRequests);
     }
@@ -43,31 +33,133 @@ public class LeaveRequestsTests : IClassFixture<TestDatabase>
     public void Create_WhenRequestExceedsRemainingBalance_ReturnsBadRequest()
     {
         using var db = _database.NewDb();
-        var emp = new Employee { Name = "Test Emp", AnnualQuota = 20 };
-        db.Employees.Add(emp);
-        db.SaveChanges();
-        db.LeaveRequests.Add(new LeaveRequest
-        {
-            EmployeeId = emp.Id,
-            Type = LeaveType.Vacation,
-            StartDate = new DateTime(2026, 1, 6),
-            EndDate = new DateTime(2026, 1, 23),
-            Days = 18,
-            Status = LeaveStatus.Approved
-        });
-        db.SaveChanges();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Approved);
 
-        var controller = new LeaveRequestsController(db);
-
-        var result = controller.Create(new CreateLeaveRequestDto
-        {
-            EmployeeId = emp.Id,
-            Type = LeaveType.Vacation,
-            StartDate = new DateTime(2026, 3, 1),
-            EndDate = new DateTime(2026, 3, 5)
-        });
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 5));
 
         Assert.IsType<BadRequestObjectResult>(result);
         Assert.Single(db.LeaveRequests);
     }
+
+    [Fact]
+    public void Create_WhenRequestUsesExactlyRemainingBalance_Succeeds()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Approved);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 2));
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_CountsPendingRequestsAgainstBalance()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Pending);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 5));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_IgnoresRejectedRequests()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Rejected);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 5));
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_IgnoresVacationFromPreviousYear()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2025, 6, 1), new DateTime(2025, 6, 18), LeaveStatus.Approved);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 5));
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_IgnoresNonVacationLeave()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Approved, LeaveType.Sick);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 3, 1), new DateTime(2026, 3, 5));
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_CrossYearRequest_CountsOnlyDaysWithinEachYear()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Approved);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 12, 30), new DateTime(2027, 1, 10));
+
+        Assert.IsType<OkObjectResult>(result);
+    }
+
+    [Fact]
+    public void Create_CrossYearRequest_WhenFirstYearPortionExceedsBalance_ReturnsBadRequest()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 23), LeaveStatus.Approved);
+
+        var result = CreateVacation(db, employee, new DateTime(2026, 12, 29), new DateTime(2027, 1, 2));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    private static Employee AddEmployee(LeaveDbContext db)
+    {
+        var employee = new Employee { Name = "Test Emp", AnnualQuota = AnnualQuota };
+        db.Employees.Add(employee);
+        db.SaveChanges();
+        return employee;
+    }
+
+    private static void AddLeave(
+        LeaveDbContext db,
+        Employee employee,
+        DateTime start,
+        DateTime end,
+        LeaveStatus status,
+        LeaveType type = LeaveType.Vacation)
+    {
+        db.LeaveRequests.Add(new LeaveRequest
+        {
+            EmployeeId = employee.Id,
+            Type = type,
+            StartDate = start,
+            EndDate = end,
+            Days = (end - start).Days + 1,
+            Status = status
+        });
+        db.SaveChanges();
+    }
+
+    private static IActionResult CreateVacation(LeaveDbContext db, Employee employee, DateTime start, DateTime end) =>
+        new LeaveRequestsController(db).Create(new CreateLeaveRequestDto
+        {
+            EmployeeId = employee.Id,
+            Type = LeaveType.Vacation,
+            StartDate = start,
+            EndDate = end
+        });
 }
