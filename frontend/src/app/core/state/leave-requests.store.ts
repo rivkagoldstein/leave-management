@@ -1,8 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, defer, finalize, tap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subscription, defer, finalize, tap } from 'rxjs';
 
 import { CreateLeaveRequest, LeaveRequest } from '../../models';
 import { LeaveRequestsApi } from '../api/leave-requests.api';
+import { AuthService } from '../auth/auth.service';
 
 const LOAD_ERROR_MESSAGE = 'Could not load leave requests. Please try again.';
 
@@ -14,6 +16,7 @@ export class LeaveRequestsStore {
   private readonly loadingState = signal(false);
   private readonly errorState = signal<string | null>(null);
   private readonly pendingIdsState = signal<ReadonlySet<number>>(new Set());
+  private loadSubscription?: Subscription;
 
   readonly requests = this.requestsState.asReadonly();
   readonly loading = this.loadingState.asReadonly();
@@ -21,10 +24,19 @@ export class LeaveRequestsStore {
   /** Ids of requests with an approve/reject call in flight. */
   readonly pendingIds = this.pendingIdsState.asReadonly();
 
+  constructor() {
+    // The next user must never see the previous user's requests, not even for a moment.
+    inject(AuthService)
+      .loggedOut$.pipe(takeUntilDestroyed())
+      .subscribe(() => this.reset());
+  }
+
   load(): void {
+    // Unsubscribe first: its finalize would otherwise switch the new load's spinner off.
+    this.loadSubscription?.unsubscribe();
     this.loadingState.set(true);
     this.errorState.set(null);
-    this.api
+    this.loadSubscription = this.api
       .getAll()
       .pipe(finalize(() => this.loadingState.set(false)))
       .subscribe({
@@ -57,6 +69,14 @@ export class LeaveRequestsStore {
         finalize(() => this.setPending(id, false))
       );
     });
+  }
+
+  private reset(): void {
+    this.loadSubscription?.unsubscribe();
+    this.requestsState.set([]);
+    this.loadingState.set(false);
+    this.errorState.set(null);
+    this.pendingIdsState.set(new Set());
   }
 
   private setPending(id: number, pending: boolean): void {
