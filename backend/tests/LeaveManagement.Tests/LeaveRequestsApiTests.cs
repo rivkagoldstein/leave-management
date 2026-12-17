@@ -58,6 +58,17 @@ public class LeaveRequestsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_EndFarInTheFuture_Returns400ValidationProblem()
+    {
+        var response = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 2, type = 1, startDate = "2026-11-01", endDate = "9999-12-31" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("EndDate", out _));
+    }
+
+    [Fact]
     public async Task Create_UnknownEmployee_Returns404Problem()
     {
         var response = await _client.PostAsJsonAsync("/api/leave-requests",

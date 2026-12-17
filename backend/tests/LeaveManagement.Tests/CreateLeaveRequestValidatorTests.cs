@@ -10,7 +10,8 @@ public class CreateLeaveRequestValidatorTests
     private static readonly CreateLeaveRequest Valid =
         new(1, LeaveType.Vacation, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3));
 
-    private readonly CreateLeaveRequestValidator _validator = new();
+    private readonly CreateLeaveRequestValidator _validator =
+        new(new FixedTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero)));
 
     [Fact]
     public void ValidRequest_Passes()
@@ -54,6 +55,41 @@ public class CreateLeaveRequestValidatorTests
     public void EndBeforeStart_Fails()
     {
         AssertFailsOn(Valid with { EndDate = new DateOnly(2026, 2, 28) }, nameof(CreateLeaveRequest.EndDate));
+    }
+
+    [Fact]
+    public void PastDatesWithinPreviousYear_Pass()
+    {
+        Assert.True(_validator.Validate(Valid with { StartDate = new DateOnly(2025, 1, 1), EndDate = new DateOnly(2025, 1, 2) }).IsValid);
+    }
+
+    [Fact]
+    public void StartBeforePreviousYear_Fails()
+    {
+        AssertFailsOn(Valid with { StartDate = new DateOnly(2024, 12, 31) }, nameof(CreateLeaveRequest.StartDate));
+    }
+
+    [Fact]
+    public void EndAfterNextYear_Fails()
+    {
+        AssertFailsOn(Valid with { EndDate = new DateOnly(9999, 12, 31) }, nameof(CreateLeaveRequest.EndDate));
+    }
+
+    [Fact]
+    public void EndOnLastDayOfNextYear_Passes()
+    {
+        Assert.True(_validator.Validate(Valid with { StartDate = new DateOnly(2027, 12, 1), EndDate = new DateOnly(2027, 12, 31) }).IsValid);
+    }
+
+    [Theory]
+    [InlineData(365, true)]
+    [InlineData(366, false)]
+    public void LengthIsCappedAtMaxDays(int days, bool valid)
+    {
+        var start = new DateOnly(2026, 1, 1);
+        var request = Valid with { StartDate = start, EndDate = start.AddDays(days - 1) };
+
+        Assert.Equal(valid, _validator.Validate(request).IsValid);
     }
 
     private void AssertFailsOn(CreateLeaveRequest request, string property)

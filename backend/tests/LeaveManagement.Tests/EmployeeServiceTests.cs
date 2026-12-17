@@ -107,10 +107,4 @@ public class EmployeeServiceTests : IClassFixture<TestDatabase>
         });
         db.SaveChanges();
     }
-
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
-    }
 }
