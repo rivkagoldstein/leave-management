@@ -21,11 +21,10 @@ public class LeaveRequest
     public Employee? Employee { get; set; }
 
     public LeaveType Type { get; set; }
-    public DateTime StartDate { get; set; }
-    public DateTime EndDate { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
 
     public LeaveStatus Status { get; set; } = LeaveStatus.Pending;
 
-    // Number of calendar days the request covers (inclusive).
     public int Days { get; set; }
 }

@@ -1,109 +1,44 @@
-using LeaveManagement.Api.Data;
-using LeaveManagement.Api.Models;
+using FluentValidation;
+using LeaveManagement.Api.Common;
+using LeaveManagement.Api.Contracts;
+using LeaveManagement.Api.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Api.Controllers;
 
-// NOTE: This controller was written quickly for a POC.
-// It does data access, business logic and validation all in one place.
 [ApiController]
 [Route("api/leave-requests")]
 public class LeaveRequestsController : ControllerBase
 {
-    private readonly LeaveDbContext _db;
+    private readonly LeaveRequestService _leaveRequests;
+    private readonly IValidator<CreateLeaveRequest> _createValidator;
 
-    public LeaveRequestsController(LeaveDbContext db)
+    public LeaveRequestsController(LeaveRequestService leaveRequests, IValidator<CreateLeaveRequest> createValidator)
     {
-        _db = db;
+        _leaveRequests = leaveRequests;
+        _createValidator = createValidator;
     }
 
-    // GET /api/leave-requests
     [HttpGet]
-    public IActionResult GetAll()
-    {
-        var all = _db.LeaveRequests
-            .Include(r => r.Employee)
-            .OrderByDescending(r => r.StartDate)
-            .ToList();
-        return Ok(all);
-    }
+    public async Task<IActionResult> GetAll(CancellationToken ct) =>
+        Ok(await _leaveRequests.GetAllAsync(ct));
 
-    // GET /api/leave-requests/search?name=Dana
-    // Lets the UI quickly find requests by employee name.
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetById(int id, CancellationToken ct) =>
+        this.ToActionResult(await _leaveRequests.GetByIdAsync(id, ct), Ok);
+
     [HttpGet("search")]
-    public IActionResult Search([FromQuery] string name)
-    {
-        // Build a quick query to filter by the employee name.
-        var sql = "SELECT * FROM \"LeaveRequests\" WHERE \"EmployeeId\" IN " +
-                  "(SELECT \"Id\" FROM \"Employees\" WHERE \"Name\" LIKE '%" + name + "%')";
+    public async Task<IActionResult> Search([FromQuery] string name, CancellationToken ct) =>
+        Ok(await _leaveRequests.SearchAsync(name, ct));
 
-        var results = _db.LeaveRequests
-            .FromSqlRaw(sql)
-            .ToList();
-
-        return Ok(results);
-    }
-
-    // POST /api/leave-requests
     [HttpPost]
-    public IActionResult Create([FromBody] CreateLeaveRequestDto dto)
+    public async Task<IActionResult> Create([FromBody] CreateLeaveRequest request, CancellationToken ct)
     {
-        var employee = _db.Employees.FirstOrDefault(e => e.Id == dto.EmployeeId);
-        if (employee == null)
-            return NotFound("Employee not found");
+        var validation = await _createValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return this.ValidationProblem(validation);
 
-        var days = (dto.EndDate - dto.StartDate).Days + 1;
-
-        if (dto.Type == LeaveType.Vacation && ExceedsAnnualQuota(employee, dto.StartDate, dto.EndDate))
-        {
-            return BadRequest("Not enough vacation balance");
-        }
-
-        var request = new LeaveRequest
-        {
-            EmployeeId = dto.EmployeeId,
-            Type = dto.Type,
-            StartDate = dto.StartDate,
-            EndDate = dto.EndDate,
-            Days = days,
-            Status = LeaveStatus.Pending
-        };
-
-        _db.LeaveRequests.Add(request);
-        _db.SaveChanges();
-
-        return Ok(request);
-    }
-
-    private bool ExceedsAnnualQuota(Employee employee, DateTime start, DateTime end)
-    {
-        var firstDay = new DateTime(start.Year, 1, 1);
-        var lastDay = new DateTime(end.Year, 12, 31);
-
-        var reserved = _db.LeaveRequests
-            .Where(r => r.EmployeeId == employee.Id
-                        && r.Type == LeaveType.Vacation
-                        && r.Status != LeaveStatus.Rejected
-                        && r.StartDate <= lastDay
-                        && r.EndDate >= firstDay)
-            .Select(r => new { r.StartDate, r.EndDate })
-            .ToList();
-
-        for (var year = start.Year; year <= end.Year; year++)
-        {
-            var used = reserved.Sum(r => DaysInYear(r.StartDate, r.EndDate, year));
-            if (used + DaysInYear(start, end, year) > employee.AnnualQuota)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static int DaysInYear(DateTime start, DateTime end, int year)
-    {
-        var from = start.Date > new DateTime(year, 1, 1) ? start.Date : new DateTime(year, 1, 1);
-        var to = end.Date < new DateTime(year, 12, 31) ? end.Date : new DateTime(year, 12, 31);
-        return Math.Max(0, (to - from).Days + 1);
+        var result = await _leaveRequests.CreateAsync(request, ct);
+        return this.ToActionResult(result, created => CreatedAtAction(nameof(GetById), new { id = created.Id }, created));
     }
 }
