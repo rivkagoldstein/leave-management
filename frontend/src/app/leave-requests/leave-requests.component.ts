@@ -4,14 +4,16 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { filter } from 'rxjs';
+import { Observable, filter } from 'rxjs';
 
 import { LeaveRequestsStore } from '../core/state/leave-requests.store';
-import { LeaveRequest } from '../models';
+import { LEAVE_STATUS_LABELS, LeaveRequest } from '../models';
+import { decisionErrorMessage } from './decision-error-message';
 import { LeaveRequestsTableComponent } from './leave-requests-table/leave-requests-table.component';
 import { NewLeaveRequestDialogComponent } from './new-leave-request-dialog/new-leave-request-dialog.component';
 
 const SNACKBAR_DURATION_MS = 4000;
+const DISMISS_ACTION = 'Dismiss';
 
 @Component({
   selector: 'app-leave-requests',
@@ -29,6 +31,7 @@ export class LeaveRequestsComponent implements OnInit {
   protected readonly requests = this.store.requests;
   protected readonly loading = this.store.loading;
   protected readonly error = this.store.error;
+  protected readonly pendingIds = this.store.pendingIds;
 
   ngOnInit(): void {
     this.reload();
@@ -46,12 +49,27 @@ export class LeaveRequestsComponent implements OnInit {
         filter((created): created is LeaveRequest => created !== undefined),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe((created) =>
-        this.snackBar.open(`Leave request #${created.id} submitted`, undefined, { duration: SNACKBAR_DURATION_MS })
-      );
+      .subscribe((created) => this.notify(`Leave request #${created.id} submitted`));
   }
 
   protected approve(id: number): void {
-    this.store.approve(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    this.decide(this.store.approve(id));
+  }
+
+  protected reject(id: number): void {
+    this.decide(this.store.reject(id));
+  }
+
+  private decide(decision: Observable<LeaveRequest>): void {
+    decision.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) =>
+        this.notify(`Leave request #${updated.id} ${LEAVE_STATUS_LABELS[updated.status].toLowerCase()}`),
+      error: (error: unknown) =>
+        this.snackBar.open(decisionErrorMessage(error), DISMISS_ACTION, { duration: SNACKBAR_DURATION_MS })
+    });
+  }
+
+  private notify(message: string): void {
+    this.snackBar.open(message, undefined, { duration: SNACKBAR_DURATION_MS });
   }
 }
