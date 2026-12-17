@@ -1,38 +1,15 @@
-<h2>Leave Requests</h2>
+<div class="toolbar">
+  <h2>Leave Requests</h2>
+  <button mat-flat-button color="primary" type="button" (click)="openNewRequestDialog()">New request</button>
+</div>
 
 @if (loading()) {
-  <div>Loading...</div>
+  <mat-spinner diameter="40" />
+} @else if (error()) {
+  <p role="alert">
+    {{ error() }}
+    <button mat-button type="button" (click)="reload()">Retry</button>
+  </p>
 } @else {
-  <table>
-    <thead>
-      <tr>
-        <th>#</th>
-        <th>Employee</th>
-        <th>Type</th>
-        <th>Start</th>
-        <th>End</th>
-        <th>Days</th>
-        <th>Status</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (r of requests(); track r.id) {
-        <tr>
-          <td>{{ r.id }}</td>
-          <td>{{ r.employeeName }}</td>
-          <td>{{ typeLabels[r.type] }}</td>
-          <td>{{ r.startDate | date: 'dd/MM/yyyy' }}</td>
-          <td>{{ r.endDate | date: 'dd/MM/yyyy' }}</td>
-          <td>{{ r.days }}</td>
-          <td>{{ statusLabels[r.status] }}</td>
-          <td>
-            @if (r.status === LeaveStatus.Pending) {
-              <button type="button" (click)="approve(r.id)">Approve</button>
-            }
-          </td>
-        </tr>
-      }
-    </tbody>
-  </table>
+  <app-leave-requests-table [requests]="requests()" (approve)="approve($event)" />
 }

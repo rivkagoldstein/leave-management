@@ -1,0 +1,70 @@
+<h2 mat-dialog-title>New leave request</h2>
+
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="fields">
+    <mat-form-field>
+      <mat-label>Employee</mat-label>
+      <mat-select formControlName="employeeId">
+        @for (employee of employees(); track employee.id) {
+          <mat-option [value]="employee.id">{{ employee.name }}</mat-option>
+        }
+      </mat-select>
+      <mat-error>Please select an employee.</mat-error>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Leave type</mat-label>
+      <mat-select formControlName="type">
+        @for (type of leaveTypes; track type) {
+          <mat-option [value]="type">{{ typeLabels[type] }}</mat-option>
+        }
+      </mat-select>
+      <mat-error>Please select a leave type.</mat-error>
+    </mat-form-field>
+
+    @if (balance(); as balance) {
+      <p class="hint">
+        Remaining vacation days in {{ balance.year }}: {{ balance.remainingDays }} of {{ balance.annualQuota }}
+      </p>
+    }
+
+    <div class="dates">
+      <mat-form-field>
+        <mat-label>Start date</mat-label>
+        <input matInput formControlName="startDate" [matDatepicker]="startPicker" />
+        <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
+        <mat-datepicker #startPicker />
+        <mat-error>Please enter a valid start date.</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>End date</mat-label>
+        <input matInput formControlName="endDate" [matDatepicker]="endPicker" />
+        <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
+        <mat-datepicker #endPicker />
+        <mat-error>Please enter a valid end date.</mat-error>
+      </mat-form-field>
+    </div>
+
+    @if (form.hasError(dateRangeError)) {
+      <mat-error>The start date must not be after the end date.</mat-error>
+    } @else if (dayCount() !== null) {
+      <p class="hint">{{ dayCount() }} {{ dayCount() === 1 ? 'day' : 'days' }}</p>
+    }
+
+    @for (message of serverErrors(); track $index) {
+      <mat-error role="alert">{{ message }}</mat-error>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="saving()">Cancel</button>
+    <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+      @if (saving()) {
+        <mat-spinner diameter="20" />
+      } @else {
+        Submit
+      }
+    </button>
+  </mat-dialog-actions>
+</form>

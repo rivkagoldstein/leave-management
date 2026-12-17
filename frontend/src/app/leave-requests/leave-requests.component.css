@@ -1,11 +1,5 @@
-button {
-  background: #2680c2;
-  color: #fff;
-  border: none;
-  padding: 4px 12px;
-  border-radius: 4px;
-}
-
-button:hover {
-  background: #186faf;
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }

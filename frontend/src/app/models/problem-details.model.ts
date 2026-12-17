@@ -4,3 +4,8 @@ export interface ProblemDetails {
   status: number;
   detail?: string;
 }
+
+/** ASP.NET Core validation error body: field name to its error messages. */
+export interface ValidationProblemDetails extends ProblemDetails {
+  errors: Record<string, string[]>;
+}
