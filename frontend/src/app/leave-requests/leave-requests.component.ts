@@ -1,54 +1,47 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-// NOTE: This component was written quickly for a POC.
-// It talks to the API directly, manages state by hand and uses `any` everywhere.
+import { LeaveRequestsApi } from '../core/api/leave-requests.api';
+import { LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS, LeaveRequest, LeaveStatus } from '../models';
+
 @Component({
   selector: 'app-leave-requests',
   standalone: true,
-  imports: [CommonModule],
+  imports: [DatePipe],
   templateUrl: './leave-requests.component.html',
   styleUrls: ['./leave-requests.component.css']
 })
 export class LeaveRequestsComponent implements OnInit {
-  requests: any[] = [];
-  loading = false;
+  private readonly leaveRequestsApi = inject(LeaveRequestsApi);
+  private readonly destroyRef = inject(DestroyRef);
 
-  private apiUrl = 'http://localhost:5080/api/leave-requests';
+  protected readonly requests = signal<LeaveRequest[]>([]);
+  protected readonly loading = signal(false);
 
-  constructor(private http: HttpClient) {}
+  protected readonly typeLabels = LEAVE_TYPE_LABELS;
+  protected readonly statusLabels = LEAVE_STATUS_LABELS;
+  protected readonly LeaveStatus = LeaveStatus;
 
   ngOnInit(): void {
     this.load();
   }
 
-  load(): void {
-    this.loading = true;
-    this.http.get<any>(this.apiUrl).subscribe((data) => {
-      this.requests = data;
-      this.loading = false;
-    });
+  protected approve(id: number): void {
+    this.leaveRequestsApi
+      .approve(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.load());
   }
 
-  // Wired up by the candidate as part of the assignment.
-  approve(id: number): void {
-    // TODO (candidate): call POST /api/leave-requests/{id}/approve
-    // and handle loading / error / success without a generic alert.
-    this.http.post<any>(this.apiUrl + '/' + id + '/approve', {}).subscribe(() => {
-      this.load();
-    });
-  }
-
-  typeLabel(type: number): string {
-    if (type == 0) return 'Vacation';
-    if (type == 1) return 'Sick';
-    return 'Unpaid';
-  }
-
-  statusLabel(status: number): string {
-    if (status == 0) return 'Pending';
-    if (status == 1) return 'Approved';
-    return 'Rejected';
+  private load(): void {
+    this.loading.set(true);
+    this.leaveRequestsApi
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((requests) => {
+        this.requests.set(requests);
+        this.loading.set(false);
+      });
   }
 }
