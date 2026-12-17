@@ -24,10 +24,10 @@ public class RejectLeaveRequestTests : IClassFixture<TestDatabase>
         var request = AddLeave(db, employee, LeaveStatus.Pending);
         var service = new LeaveRequestService(db);
 
-        var result = await service.RejectAsync(request.Id, CancellationToken.None);
+        var result = await service.RejectAsync(TestCallers.Manager, request.Id, CancellationToken.None);
 
         Assert.Equal(LeaveStatus.Rejected, result.Value!.Status);
-        var balance = await new EmployeeService(db, TimeProvider.System).GetBalanceAsync(employee.Id, 2026, CancellationToken.None);
+        var balance = await new EmployeeService(db, TimeProvider.System).GetBalanceAsync(TestCallers.Manager, employee.Id, 2026, CancellationToken.None);
         Assert.Equal(20, balance.Value!.RemainingDays);
     }
 
@@ -36,7 +36,7 @@ public class RejectLeaveRequestTests : IClassFixture<TestDatabase>
     {
         using var db = _database.NewDb();
 
-        var result = await new LeaveRequestService(db).RejectAsync(999, CancellationToken.None);
+        var result = await new LeaveRequestService(db).RejectAsync(TestCallers.Manager, 999, CancellationToken.None);
 
         Assert.Equal(ErrorType.NotFound, result.Error?.Type);
     }
@@ -50,7 +50,7 @@ public class RejectLeaveRequestTests : IClassFixture<TestDatabase>
         var employee = AddEmployee(db);
         var request = AddLeave(db, employee, status);
 
-        var result = await new LeaveRequestService(db).RejectAsync(request.Id, CancellationToken.None);
+        var result = await new LeaveRequestService(db).RejectAsync(TestCallers.Manager, request.Id, CancellationToken.None);
 
         Assert.Equal(ErrorType.Conflict, result.Error?.Type);
         Assert.Equal(status, await db.LeaveRequests.AsNoTracking().Where(r => r.Id == request.Id).Select(r => r.Status).SingleAsync());

@@ -5,14 +5,19 @@ using Xunit;
 
 namespace LeaveManagement.Tests;
 
-public class LeaveRequestsApiTests : IClassFixture<ApiFactory>
+public class LeaveRequestsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 {
-    private readonly HttpClient _client;
+    private readonly ApiFactory _factory;
+    private HttpClient _client = null!;
 
     public LeaveRequestsApiTests(ApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
+
+    public async Task InitializeAsync() => _client = await _factory.CreateClientAsAsync("noa", "Noa123!");
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task GetAll_ReturnsFlatContractWithNumericEnumsAndPlainDates()

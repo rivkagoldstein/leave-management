@@ -15,26 +15,29 @@ public sealed class LeaveRequestService
         _db = db;
     }
 
-    public async Task<IReadOnlyList<LeaveRequestResponse>> GetAllAsync(CancellationToken ct) =>
-        await ProjectToResponse(_db.LeaveRequests.OrderByDescending(r => r.StartDate)).ToListAsync(ct);
+    public async Task<IReadOnlyList<LeaveRequestResponse>> GetAllAsync(Caller caller, CancellationToken ct) =>
+        await ProjectToResponse(VisibleTo(caller).OrderByDescending(r => r.StartDate)).ToListAsync(ct);
 
-    public async Task<Result<LeaveRequestResponse>> GetByIdAsync(int id, CancellationToken ct)
+    public async Task<Result<LeaveRequestResponse>> GetByIdAsync(Caller caller, int id, CancellationToken ct)
     {
-        var request = await ProjectToResponse(_db.LeaveRequests.Where(r => r.Id == id)).FirstOrDefaultAsync(ct);
+        var request = await ProjectToResponse(VisibleTo(caller).Where(r => r.Id == id)).FirstOrDefaultAsync(ct);
         return request is null ? RequestNotFound(id) : request;
     }
 
-    public async Task<IReadOnlyList<LeaveRequestResponse>> SearchAsync(string name, CancellationToken ct)
+    public async Task<IReadOnlyList<LeaveRequestResponse>> SearchAsync(Caller caller, string name, CancellationToken ct)
     {
         var term = name.ToLower();
-        var query = _db.LeaveRequests
+        var query = VisibleTo(caller)
             .Where(r => r.Employee!.Name.ToLower().Contains(term))
             .OrderByDescending(r => r.StartDate);
         return await ProjectToResponse(query).ToListAsync(ct);
     }
 
-    public async Task<Result<LeaveRequestResponse>> CreateAsync(CreateLeaveRequest command, CancellationToken ct)
+    public async Task<Result<LeaveRequestResponse>> CreateAsync(Caller caller, CreateLeaveRequest command, CancellationToken ct)
     {
+        if (!caller.CanAccess(command.EmployeeId))
+            return Error.Forbidden("You can only create leave requests for yourself.");
+
         var employee = await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == command.EmployeeId, ct);
         if (employee is null)
             return Error.NotFound($"Employee {command.EmployeeId} was not found.");
@@ -69,14 +72,18 @@ public sealed class LeaveRequestService
         return request.ToResponse(employee.Name);
     }
 
-    public Task<Result<LeaveRequestResponse>> ApproveAsync(int id, CancellationToken ct) =>
-        DecideAsync(id, LeaveStatus.Approved, ct);
+    public Task<Result<LeaveRequestResponse>> ApproveAsync(Caller caller, int id, CancellationToken ct) =>
+        DecideAsync(caller, id, LeaveStatus.Approved, ct);
 
-    public Task<Result<LeaveRequestResponse>> RejectAsync(int id, CancellationToken ct) =>
-        DecideAsync(id, LeaveStatus.Rejected, ct);
+    public Task<Result<LeaveRequestResponse>> RejectAsync(Caller caller, int id, CancellationToken ct) =>
+        DecideAsync(caller, id, LeaveStatus.Rejected, ct);
 
-    private async Task<Result<LeaveRequestResponse>> DecideAsync(int id, LeaveStatus decision, CancellationToken ct)
+    private async Task<Result<LeaveRequestResponse>> DecideAsync(
+        Caller caller, int id, LeaveStatus decision, CancellationToken ct)
     {
+        if (!caller.IsManager)
+            return Error.Forbidden("Only managers can approve or reject leave requests.");
+
         var employeeId = await _db.LeaveRequests
             .Where(r => r.Id == id)
             .Select(r => (int?)r.EmployeeId)
@@ -88,6 +95,9 @@ public sealed class LeaveRequestService
         await _db.LockEmployeeAsync(employeeId.Value, ct);
 
         var request = await _db.LeaveRequests.Include(r => r.Employee).FirstAsync(r => r.Id == id, ct);
+        if (request.EmployeeId == caller.EmployeeId)
+            return Error.Forbidden("You can't decide on your own leave request.");
+
         if (request.Status != LeaveStatus.Pending)
             return Error.Conflict($"Leave request {id} was already {request.Status.ToString().ToLower()}.");
 
@@ -119,6 +129,9 @@ public sealed class LeaveRequestService
             employee.Id, requested.Start.Year, requested.End.Year, ct, excludeRequestId);
         return LeaveBalance.Exceeds(employee.AnnualQuota, reserved, requested);
     }
+
+    private IQueryable<LeaveRequest> VisibleTo(Caller caller) =>
+        _db.LeaveRequests.Where(r => caller.IsManager || r.EmployeeId == caller.EmployeeId);
 
     private static Error RequestNotFound(int id) => Error.NotFound($"Leave request {id} was not found.");
 

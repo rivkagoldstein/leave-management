@@ -24,7 +24,7 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         var employee = AddEmployee(db);
         var request = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3), LeaveStatus.Pending);
 
-        var result = await new LeaveRequestService(db).ApproveAsync(request.Id, CancellationToken.None);
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Manager, request.Id, CancellationToken.None);
 
         Assert.Equal(LeaveStatus.Approved, result.Value!.Status);
         Assert.Equal(employee.Name, result.Value.EmployeeName);
@@ -36,7 +36,7 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
     {
         using var db = _database.NewDb();
 
-        var result = await new LeaveRequestService(db).ApproveAsync(999, CancellationToken.None);
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Manager, 999, CancellationToken.None);
 
         Assert.Equal(ErrorType.NotFound, result.Error?.Type);
     }
@@ -50,7 +50,7 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         var employee = AddEmployee(db);
         var request = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3), status);
 
-        var result = await new LeaveRequestService(db).ApproveAsync(request.Id, CancellationToken.None);
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Manager, request.Id, CancellationToken.None);
 
         Assert.Equal(ErrorType.Conflict, result.Error?.Type);
         Assert.Equal(status, await StatusInDb(db, request.Id));
@@ -64,7 +64,7 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         AddLeave(db, employee, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 18), LeaveStatus.Approved);
         var fits = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 2), LeaveStatus.Pending);
 
-        var result = await new LeaveRequestService(db).ApproveAsync(fits.Id, CancellationToken.None);
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Manager, fits.Id, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
     }
@@ -77,10 +77,35 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         AddLeave(db, employee, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 18), LeaveStatus.Approved);
         var tooLong = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5), LeaveStatus.Pending);
 
-        var result = await new LeaveRequestService(db).ApproveAsync(tooLong.Id, CancellationToken.None);
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Manager, tooLong.Id, CancellationToken.None);
 
         Assert.Equal(ErrorType.Validation, result.Error?.Type);
         Assert.Equal(LeaveStatus.Pending, await StatusInDb(db, tooLong.Id));
+    }
+
+    [Fact]
+    public async Task Decide_ByNonManager_ReturnsForbidden()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        var request = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3), LeaveStatus.Pending);
+
+        var result = await new LeaveRequestService(db).ApproveAsync(TestCallers.Employee(employee.Id + 1), request.Id, CancellationToken.None);
+
+        Assert.Equal(ErrorType.Forbidden, result.Error?.Type);
+    }
+
+    [Fact]
+    public async Task Decide_OwnRequest_ReturnsForbiddenAndKeepsPending()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        var request = AddLeave(db, employee, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3), LeaveStatus.Pending);
+
+        var result = await new LeaveRequestService(db).ApproveAsync(new(employee.Id, true), request.Id, CancellationToken.None);
+
+        Assert.Equal(ErrorType.Forbidden, result.Error?.Type);
+        Assert.Equal(LeaveStatus.Pending, await StatusInDb(db, request.Id));
     }
 
     [PostgresFact]
@@ -93,8 +118,8 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         using var first = _database.OpenAnother();
         using var second = _database.OpenAnother();
         var results = await Task.WhenAll(
-            new LeaveRequestService(first).ApproveAsync(request.Id, CancellationToken.None),
-            new LeaveRequestService(second).ApproveAsync(request.Id, CancellationToken.None));
+            new LeaveRequestService(first).ApproveAsync(TestCallers.Manager, request.Id, CancellationToken.None),
+            new LeaveRequestService(second).ApproveAsync(TestCallers.Manager, request.Id, CancellationToken.None));
 
         Assert.Single(results, r => r.IsSuccess);
         Assert.Single(results, r => r.Error?.Type == ErrorType.Conflict);
@@ -109,10 +134,10 @@ public class ApproveLeaveRequestTests : IClassFixture<TestDatabase>
         using var first = _database.OpenAnother();
         using var second = _database.OpenAnother();
         var results = await Task.WhenAll(
-            new LeaveRequestService(first).CreateAsync(
+            new LeaveRequestService(first).CreateAsync(TestCallers.Manager, 
                 new CreateLeaveRequest(employee.Id, LeaveType.Vacation, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 12)),
                 CancellationToken.None),
-            new LeaveRequestService(second).CreateAsync(
+            new LeaveRequestService(second).CreateAsync(TestCallers.Manager, 
                 new CreateLeaveRequest(employee.Id, LeaveType.Vacation, new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 12)),
                 CancellationToken.None));
 

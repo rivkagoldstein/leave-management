@@ -1,4 +1,5 @@
 using LeaveManagement.Api.Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Api.Data;
@@ -10,13 +11,28 @@ public class LeaveDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Employee>().HasIndex(e => e.Username).IsUnique();
+    }
+
+    // Demo accounts for the assignment; the passwords are documented in the README.
     public static void Seed(LeaveDbContext db)
     {
         if (db.Employees.Any()) return;
 
-        var dana = new Employee { Name = "Dana Levi", AnnualQuota = 20 };
-        var yossi = new Employee { Name = "Yossi Cohen", AnnualQuota = 14 };
-        db.Employees.AddRange(dana, yossi);
+        var hasher = new PasswordHasher<Employee>();
+        Employee Create(string name, string username, string password, int quota, EmployeeRole role)
+        {
+            var employee = new Employee { Name = name, Username = username, AnnualQuota = quota, Role = role };
+            employee.PasswordHash = hasher.HashPassword(employee, password);
+            return employee;
+        }
+
+        var dana = Create("Dana Levi", "dana", "Dana123!", 20, EmployeeRole.Employee);
+        db.Employees.Add(dana);
+        db.Employees.Add(Create("Yossi Cohen", "yossi", "Yossi123!", 14, EmployeeRole.Employee));
+        db.Employees.Add(Create("Noa Bar", "noa", "Noa123!", 20, EmployeeRole.Manager));
         db.SaveChanges();
 
         db.LeaveRequests.Add(new LeaveRequest

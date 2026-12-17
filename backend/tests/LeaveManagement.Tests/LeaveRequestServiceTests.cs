@@ -38,7 +38,7 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
     {
         using var db = _database.NewDb();
 
-        var result = await new LeaveRequestService(db).CreateAsync(
+        var result = await new LeaveRequestService(db).CreateAsync(TestCallers.Manager, 
             new CreateLeaveRequest(999, LeaveType.Vacation, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 1)),
             CancellationToken.None);
 
@@ -193,6 +193,20 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
     }
 
     [Fact]
+    public async Task Create_ByEmployeeForSomeoneElse_ReturnsForbidden()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+
+        var result = await new LeaveRequestService(db).CreateAsync(TestCallers.Employee(employee.Id + 1),
+            new CreateLeaveRequest(employee.Id, LeaveType.Vacation, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 1)),
+            CancellationToken.None);
+
+        Assert.Equal(ErrorType.Forbidden, result.Error?.Type);
+        Assert.Empty(db.LeaveRequests);
+    }
+
+    [Fact]
     public async Task GetAll_OrdersByStartDateDescending()
     {
         using var db = _database.NewDb();
@@ -200,7 +214,7 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
         AddLeave(db, employee, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 1), LeaveStatus.Approved);
         AddLeave(db, employee, new DateOnly(2026, 5, 1), new DateOnly(2026, 5, 1), LeaveStatus.Pending);
 
-        var all = await new LeaveRequestService(db).GetAllAsync(CancellationToken.None);
+        var all = await new LeaveRequestService(db).GetAllAsync(TestCallers.Manager, CancellationToken.None);
 
         Assert.Equal(new[] { new DateOnly(2026, 5, 1), new DateOnly(2026, 2, 1) }, all.Select(r => r.StartDate));
     }
@@ -212,7 +226,7 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
         var employee = AddEmployee(db);
         AddLeave(db, employee, new DateOnly(2026, 1, 6), new DateOnly(2026, 1, 8), LeaveStatus.Approved);
 
-        var results = await new LeaveRequestService(db).SearchAsync("' OR 1=1 --", CancellationToken.None);
+        var results = await new LeaveRequestService(db).SearchAsync(TestCallers.Manager, "' OR 1=1 --", CancellationToken.None);
 
         Assert.Empty(results);
     }
@@ -224,7 +238,7 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
         var employee = AddEmployee(db);
         AddLeave(db, employee, new DateOnly(2026, 1, 6), new DateOnly(2026, 1, 8), LeaveStatus.Approved);
 
-        var results = await new LeaveRequestService(db).SearchAsync("test e", CancellationToken.None);
+        var results = await new LeaveRequestService(db).SearchAsync(TestCallers.Manager, "test e", CancellationToken.None);
 
         Assert.Single(results);
     }
@@ -259,6 +273,6 @@ public class LeaveRequestServiceTests : IClassFixture<TestDatabase>
 
     private static Task<Result<LeaveRequestResponse>> CreateVacation(
         LeaveDbContext db, Employee employee, DateOnly start, DateOnly end) =>
-        new LeaveRequestService(db).CreateAsync(
+        new LeaveRequestService(db).CreateAsync(TestCallers.Manager, 
             new CreateLeaveRequest(employee.Id, LeaveType.Vacation, start, end), CancellationToken.None);
 }
