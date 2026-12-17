@@ -1,0 +1,83 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Xunit;
+
+namespace LeaveManagement.Tests;
+
+public class LeaveRequestsApiTests : IClassFixture<ApiFactory>
+{
+    private readonly HttpClient _client;
+
+    public LeaveRequestsApiTests(ApiFactory factory)
+    {
+        _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task GetAll_ReturnsFlatContractWithNumericEnumsAndPlainDates()
+    {
+        var json = await _client.GetFromJsonAsync<JsonElement>("/api/leave-requests");
+
+        var seeded = json.EnumerateArray().Single(r => r.GetProperty("employeeId").GetInt32() == 1);
+        Assert.Equal("Dana Levi", seeded.GetProperty("employeeName").GetString());
+        Assert.Equal("2026-01-06", seeded.GetProperty("startDate").GetString());
+        Assert.Equal(JsonValueKind.Number, seeded.GetProperty("type").ValueKind);
+        Assert.Equal(JsonValueKind.Number, seeded.GetProperty("status").ValueKind);
+        Assert.False(seeded.TryGetProperty("employee", out _));
+    }
+
+    [Fact]
+    public async Task Create_Valid_Returns201WithLocation()
+    {
+        var response = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 2, type = 1, startDate = "2026-04-01", endDate = "2026-04-02" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, body.GetProperty("days").GetInt32());
+
+        var fetched = await _client.GetAsync(response.Headers.Location);
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_EndBeforeStart_Returns400ValidationProblem()
+    {
+        var response = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 1, type = 0, startDate = "2026-04-02", endDate = "2026-04-01" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("EndDate", out _));
+    }
+
+    [Fact]
+    public async Task Create_UnknownEmployee_Returns404Problem()
+    {
+        var response = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 999, type = 0, startDate = "2026-04-01", endDate = "2026-04-01" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Create_OverBalance_Returns400Problem()
+    {
+        var response = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 1, type = 0, startDate = "2026-06-01", endDate = "2026-06-05" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Not enough vacation balance.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task GetById_Unknown_Returns404()
+    {
+        var response = await _client.GetAsync("/api/leave-requests/12345");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}
