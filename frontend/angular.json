@@ -54,8 +54,5 @@
         }
       }
     }
-  },
-  "cli": {
-    "analytics": false
   }
 }
