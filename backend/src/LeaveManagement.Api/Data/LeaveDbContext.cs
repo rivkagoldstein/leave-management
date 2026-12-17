@@ -13,7 +13,7 @@ public class LeaveDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<LeaveRequest>()
-            .HasIndex(r => new { r.EmployeeId, r.Status, r.StartDate });
+            .HasIndex(r => new { r.EmployeeId, r.StartDate });
     }
 
     public static void Seed(LeaveDbContext db)
