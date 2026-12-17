@@ -72,6 +72,9 @@ public sealed class LeaveRequestService
     public Task<Result<LeaveRequestResponse>> ApproveAsync(int id, CancellationToken ct) =>
         DecideAsync(id, LeaveStatus.Approved, ct);
 
+    public Task<Result<LeaveRequestResponse>> RejectAsync(int id, CancellationToken ct) =>
+        DecideAsync(id, LeaveStatus.Rejected, ct);
+
     private async Task<Result<LeaveRequestResponse>> DecideAsync(int id, LeaveStatus decision, CancellationToken ct)
     {
         var employeeId = await _db.LeaveRequests
