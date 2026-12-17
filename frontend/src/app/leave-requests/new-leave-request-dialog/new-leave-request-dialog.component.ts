@@ -1,6 +1,7 @@
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -15,6 +16,17 @@ import { EmployeesApi } from '../../core/api/employees.api';
 import { AuthService } from '../../core/auth/auth.service';
 import { LeaveRequestsStore } from '../../core/state/leave-requests.store';
 import { EmployeeBalance, LEAVE_TYPE_LABELS, LeaveRequest, LeaveType } from '../../models';
+import {
+  MAX_DATE_ERROR,
+  MAX_RANGE_DAYS_ERROR,
+  MAX_REQUEST_DAYS,
+  MIN_DATE_ERROR,
+  earliestStartDate,
+  latestEndDate,
+  maxDateValidator,
+  maxRangeDaysValidator,
+  minDateValidator
+} from '../../shared/dates/date-limits.validators';
 import { DATE_RANGE_ERROR, dateRangeValidator } from '../../shared/dates/date-range.validator';
 import { countDaysInclusive, formatIsoDate } from '../../shared/dates/date-utils';
 import { serverErrorMessages } from '../../shared/http/server-error-messages';
@@ -30,6 +42,7 @@ interface BalanceQuery {
   selector: 'app-new-leave-request-dialog',
   standalone: true,
   imports: [
+    DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatDatepickerModule,
@@ -51,19 +64,32 @@ export class NewLeaveRequestDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
 
+  private readonly today = new Date();
+  protected readonly minStartDate = earliestStartDate(this.today);
+  protected readonly maxEndDate = latestEndDate(this.today);
+  protected readonly maxRequestDays = MAX_REQUEST_DAYS;
+
   protected readonly form = this.fb.group(
     {
       employeeId: this.requiredControl<number>(),
       type: this.requiredControl<LeaveType>(),
-      startDate: this.requiredControl<Date>(),
-      endDate: this.requiredControl<Date>()
+      startDate: this.requiredControl<Date>(minDateValidator(this.minStartDate)),
+      endDate: this.requiredControl<Date>(maxDateValidator(this.maxEndDate))
     },
-    { validators: dateRangeValidator('startDate', 'endDate') }
+    {
+      validators: [
+        dateRangeValidator('startDate', 'endDate'),
+        maxRangeDaysValidator('startDate', 'endDate', MAX_REQUEST_DAYS)
+      ]
+    }
   );
 
   protected readonly leaveTypes = Object.values(LeaveType).filter((value): value is LeaveType => typeof value === 'number');
   protected readonly typeLabels = LEAVE_TYPE_LABELS;
   protected readonly dateRangeError = DATE_RANGE_ERROR;
+  protected readonly maxRangeDaysError = MAX_RANGE_DAYS_ERROR;
+  protected readonly minDateError = MIN_DATE_ERROR;
+  protected readonly maxDateError = MAX_DATE_ERROR;
 
   protected readonly saving = signal(false);
   protected readonly serverErrors = signal<string[]>([]);
@@ -141,7 +167,7 @@ export class NewLeaveRequestDialogComponent {
   }
 
   // Selects and datepickers start empty, so their value type has to include `null`.
-  private requiredControl<T>() {
-    return this.fb.control<T | null>(null, Validators.required);
+  private requiredControl<T>(...validators: ValidatorFn[]) {
+    return this.fb.control<T | null>(null, [Validators.required, ...validators]);
   }
 }

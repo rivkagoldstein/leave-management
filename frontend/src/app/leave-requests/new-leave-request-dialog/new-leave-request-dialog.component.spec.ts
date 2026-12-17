@@ -99,6 +99,45 @@ describe('NewLeaveRequestDialogComponent', () => {
     expect(text()).toContain('The start date must not be after the end date.');
   });
 
+  describe('date limits', () => {
+    const thisYear = new Date().getFullYear();
+
+    it('rejects a start date before Jan 1 of the previous year', () => {
+      fillValidForm();
+      form().patchValue({ startDate: new Date(thisYear - 2, 11, 31), endDate: new Date(thisYear - 1, 0, 2) });
+      form().markAllAsTouched();
+      fixture.detectChanges();
+
+      submit();
+
+      http.expectNone(leaveRequestsUrl);
+      expect(text()).toContain("Start date can't be before 01/01/" + (thisYear - 1));
+    });
+
+    it('rejects an end date after Dec 31 of the next year', () => {
+      fillValidForm();
+      form().patchValue({ startDate: new Date(thisYear + 1, 11, 30), endDate: new Date(thisYear + 2, 0, 1) });
+      form().markAllAsTouched();
+      fixture.detectChanges();
+
+      submit();
+
+      http.expectNone(leaveRequestsUrl);
+      expect(text()).toContain("End date can't be after 31/12/" + (thisYear + 1));
+    });
+
+    it('rejects a request longer than 365 days', () => {
+      fillValidForm();
+      form().patchValue({ startDate: new Date(thisYear, 0, 1), endDate: new Date(thisYear + 1, 0, 1) });
+      fixture.detectChanges();
+
+      submit();
+
+      http.expectNone(leaveRequestsUrl);
+      expect(text()).toContain("A leave request can't be longer than 365 days.");
+    });
+  });
+
   it('shows the live day count', () => {
     fillValidForm();
 

@@ -31,23 +31,33 @@
     <div class="dates">
       <mat-form-field>
         <mat-label>Start date</mat-label>
-        <input matInput formControlName="startDate" [matDatepicker]="startPicker" />
+        <input matInput formControlName="startDate" [matDatepicker]="startPicker" [min]="minStartDate" [max]="maxEndDate" />
         <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
         <mat-datepicker #startPicker />
-        <mat-error>Please enter a valid start date.</mat-error>
+        @if (form.controls.startDate.hasError(minDateError)) {
+          <mat-error>Start date can't be before {{ minStartDate | date: 'dd/MM/yyyy' }}.</mat-error>
+        } @else {
+          <mat-error>Please enter a valid start date.</mat-error>
+        }
       </mat-form-field>
 
       <mat-form-field>
         <mat-label>End date</mat-label>
-        <input matInput formControlName="endDate" [matDatepicker]="endPicker" />
+        <input matInput formControlName="endDate" [matDatepicker]="endPicker" [min]="minStartDate" [max]="maxEndDate" />
         <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
         <mat-datepicker #endPicker />
-        <mat-error>Please enter a valid end date.</mat-error>
+        @if (form.controls.endDate.hasError(maxDateError)) {
+          <mat-error>End date can't be after {{ maxEndDate | date: 'dd/MM/yyyy' }}.</mat-error>
+        } @else {
+          <mat-error>Please enter a valid end date.</mat-error>
+        }
       </mat-form-field>
     </div>
 
     @if (form.hasError(dateRangeError)) {
       <mat-error>The start date must not be after the end date.</mat-error>
+    } @else if (form.hasError(maxRangeDaysError)) {
+      <mat-error>A leave request can't be longer than {{ maxRequestDays }} days.</mat-error>
     } @else if (dayCount() !== null) {
       <p class="hint">{{ dayCount() }} {{ dayCount() === 1 ? 'day' : 'days' }}</p>
     }
