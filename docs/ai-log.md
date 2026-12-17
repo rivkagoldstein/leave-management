@@ -20,3 +20,10 @@
 - **Pending state:** a first draft kept a single `approving` boolean on the component, which put every row's button into a spinner at once. Replaced with a `Set<number>` of in-flight ids in the store, set and cleared inside `defer`/`finalize`, so a cancelled or failed call also clears it.
 - **Approve and reject share one path:** instead of two copies of the pending/replace/error logic, the store has a private `decide(id, call)` and the component a single `decide()` that maps success and errors to a snackbar.
 - **Error messages:** fixed strings per status were the first idea; once the backend contract settled, 400/409 show the server's `detail` (e.g. the balance no longer fits) and fall back to the fixed text when it is missing. 404 and anything else stay fixed.
+
+## Web authentication and roles (Stage 5)
+
+- **Store reload after logout:** the first draft of `load()` unsubscribed the previous call after setting `loading` to true; the old call's `finalize` then switched the new spinner off. The unsubscribe now happens first. Unsubscribing on logout also stops a late response from showing the previous user's requests.
+- **Employee select in the dialog:** the first spec read the disabled `mat-select`'s text straight after the employees response and got an empty string; mat-select resolves the selected option's label asynchronously, so the spec awaits `whenStable()` first.
+- **Shared 401/403 mapping:** instead of adding 401/403 cases twice, `server-error-messages.ts` gained `authErrorMessage()` and an exported `problemDetail()`, used by both the dialog's mapping and `decisionErrorMessage`.
+- **Token scope:** the interceptor matches `apiBaseUrl` exactly or followed by `/`, not a plain `startsWith(apiBaseUrl)`, which would also match a host like `localhost:5080/api.attacker.com`. A spec covers it.
