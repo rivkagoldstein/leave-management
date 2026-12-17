@@ -21,7 +21,7 @@ public sealed class LeaveRequestService
     public async Task<Result<LeaveRequestResponse>> GetByIdAsync(int id, CancellationToken ct)
     {
         var request = await ProjectToResponse(_db.LeaveRequests.Where(r => r.Id == id)).FirstOrDefaultAsync(ct);
-        return request is null ? Error.NotFound($"Leave request {id} was not found.") : request;
+        return request is null ? RequestNotFound(id) : request;
     }
 
     public async Task<IReadOnlyList<LeaveRequestResponse>> SearchAsync(string name, CancellationToken ct)
@@ -39,6 +39,9 @@ public sealed class LeaveRequestService
         if (employee is null)
             return Error.NotFound($"Employee {command.EmployeeId} was not found.");
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await _db.LockEmployeeAsync(employee.Id, ct);
+
         var requested = new DateRange(command.StartDate, command.EndDate);
 
         var overlapping = await FindOverlapAsync(employee.Id, requested, ct);
@@ -47,7 +50,7 @@ public sealed class LeaveRequestService
                 $"The employee already has a pending or approved request from {overlapping.Value.Start:yyyy-MM-dd} to {overlapping.Value.End:yyyy-MM-dd}.");
 
         if (command.Type == LeaveType.Vacation && await ExceedsBalanceAsync(employee, requested, ct))
-            return Error.Validation("Not enough vacation balance.");
+            return NotEnoughBalance();
 
         var request = new LeaveRequest
         {
@@ -61,8 +64,40 @@ public sealed class LeaveRequestService
 
         _db.LeaveRequests.Add(request);
         await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return request.ToResponse(employee.Name);
+    }
+
+    public Task<Result<LeaveRequestResponse>> ApproveAsync(int id, CancellationToken ct) =>
+        DecideAsync(id, LeaveStatus.Approved, ct);
+
+    private async Task<Result<LeaveRequestResponse>> DecideAsync(int id, LeaveStatus decision, CancellationToken ct)
+    {
+        var employeeId = await _db.LeaveRequests
+            .Where(r => r.Id == id)
+            .Select(r => (int?)r.EmployeeId)
+            .FirstOrDefaultAsync(ct);
+        if (employeeId is null)
+            return RequestNotFound(id);
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await _db.LockEmployeeAsync(employeeId.Value, ct);
+
+        var request = await _db.LeaveRequests.Include(r => r.Employee).FirstAsync(r => r.Id == id, ct);
+        if (request.Status != LeaveStatus.Pending)
+            return Error.Conflict($"Leave request {id} was already {request.Status.ToString().ToLower()}.");
+
+        if (decision == LeaveStatus.Approved
+            && request.Type == LeaveType.Vacation
+            && await ExceedsBalanceAsync(request.Employee!, new DateRange(request.StartDate, request.EndDate), ct, request.Id))
+            return NotEnoughBalance();
+
+        request.Status = decision;
+        await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return request.ToResponse(request.Employee!.Name);
     }
 
     private Task<DateRange?> FindOverlapAsync(int employeeId, DateRange requested, CancellationToken ct) =>
@@ -74,12 +109,17 @@ public sealed class LeaveRequestService
             .Select(r => (DateRange?)new DateRange(r.StartDate, r.EndDate))
             .FirstOrDefaultAsync(ct);
 
-    private async Task<bool> ExceedsBalanceAsync(Employee employee, DateRange requested, CancellationToken ct)
+    private async Task<bool> ExceedsBalanceAsync(
+        Employee employee, DateRange requested, CancellationToken ct, int? excludeRequestId = null)
     {
         var reserved = await _db.LeaveRequests.ReservedVacationAsync(
-            employee.Id, requested.Start.Year, requested.End.Year, ct);
+            employee.Id, requested.Start.Year, requested.End.Year, ct, excludeRequestId);
         return LeaveBalance.Exceeds(employee.AnnualQuota, reserved, requested);
     }
+
+    private static Error RequestNotFound(int id) => Error.NotFound($"Leave request {id} was not found.");
+
+    private static Error NotEnoughBalance() => Error.Validation("Not enough vacation balance.");
 
     private static IQueryable<LeaveRequestResponse> ProjectToResponse(IQueryable<LeaveRequest> query) =>
         query.AsNoTracking().Select(r => new LeaveRequestResponse(

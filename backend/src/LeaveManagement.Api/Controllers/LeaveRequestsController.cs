@@ -31,6 +31,10 @@ public class LeaveRequestsController : ControllerBase
     public async Task<IActionResult> Search([FromQuery] string name, CancellationToken ct) =>
         Ok(await _leaveRequests.SearchAsync(name, ct));
 
+    [HttpPost("{id:int}/approve")]
+    public async Task<IActionResult> Approve(int id, CancellationToken ct) =>
+        this.ToActionResult(await _leaveRequests.ApproveAsync(id, ct), Ok);
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateLeaveRequest request, CancellationToken ct)
     {
