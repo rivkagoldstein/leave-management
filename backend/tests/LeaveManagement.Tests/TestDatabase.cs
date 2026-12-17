@@ -56,6 +56,10 @@ public sealed class TestDatabase : IAsyncLifetime
         return db;
     }
 
+    // A second context on the database the last NewDb call created (PostgreSQL only).
+    public LeaveDbContext OpenAnother() =>
+        new(new DbContextOptionsBuilder<LeaveDbContext>().UseNpgsql(_postgres!.GetConnectionString()).Options);
+
     public async Task DisposeAsync()
     {
         foreach (var connection in _sqliteConnections) connection.Dispose();

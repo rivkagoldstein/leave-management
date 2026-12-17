@@ -74,6 +74,29 @@ public class LeaveRequestsApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Approve_Pending_Returns200ThenSecondApprove409()
+    {
+        var created = await _client.PostAsJsonAsync("/api/leave-requests",
+            new { employeeId = 2, type = 2, startDate = "2026-08-01", endDate = "2026-08-01" });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var approved = await _client.PostAsync($"/api/leave-requests/{id}/approve", null);
+        var again = await _client.PostAsync($"/api/leave-requests/{id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal(1, (await approved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Approve_Unknown_Returns404()
+    {
+        var response = await _client.PostAsync("/api/leave-requests/12345/approve", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetById_Unknown_Returns404()
     {
         var response = await _client.GetAsync("/api/leave-requests/12345");
