@@ -12,4 +12,5 @@ FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /app/publish .
 EXPOSE 5080
+USER app
 ENTRYPOINT ["dotnet", "LeaveManagement.Api.dll"]
