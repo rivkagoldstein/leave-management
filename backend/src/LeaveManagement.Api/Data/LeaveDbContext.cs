@@ -10,6 +10,12 @@ public class LeaveDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LeaveRequest>()
+            .HasIndex(r => new { r.EmployeeId, r.StartDate });
+    }
+
     public static void Seed(LeaveDbContext db)
     {
         if (db.Employees.Any()) return;
