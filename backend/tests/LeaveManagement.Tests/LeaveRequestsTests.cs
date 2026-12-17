@@ -126,6 +126,32 @@ public class LeaveRequestsTests : IClassFixture<TestDatabase>
         Assert.IsType<BadRequestObjectResult>(result);
     }
 
+    [Fact]
+    public void Search_TreatsNameAsDataNotSql()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 8), LeaveStatus.Approved);
+
+        var result = new LeaveRequestsController(db).Search("' OR 1=1 --");
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<LeaveRequest>>(ok.Value));
+    }
+
+    [Fact]
+    public void Search_MatchesPartOfNameIgnoringCase()
+    {
+        using var db = _database.NewDb();
+        var employee = AddEmployee(db);
+        AddLeave(db, employee, new DateTime(2026, 1, 6), new DateTime(2026, 1, 8), LeaveStatus.Approved);
+
+        var result = new LeaveRequestsController(db).Search("test e");
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        Assert.Single(Assert.IsAssignableFrom<IEnumerable<LeaveRequest>>(ok.Value));
+    }
+
     private static Employee AddEmployee(LeaveDbContext db)
     {
         var employee = new Employee { Name = "Test Emp", AnnualQuota = AnnualQuota };
