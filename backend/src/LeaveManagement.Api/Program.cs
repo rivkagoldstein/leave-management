@@ -11,12 +11,17 @@ var builder = WebApplication.CreateBuilder(args);
 var useSqlite = string.Equals(
     builder.Configuration["Database:Provider"], "Sqlite", StringComparison.OrdinalIgnoreCase);
 
+var connectionString = builder.Configuration.GetConnectionString(useSqlite ? "LeaveSqlite" : "Leave");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException(
+        "ConnectionStrings:Leave is not set. Use dotnet user-secrets or the ConnectionStrings__Leave environment variable, or set Database__Provider=Sqlite.");
+
 builder.Services.AddDbContext<LeaveDbContext>(options =>
 {
     if (useSqlite)
-        options.UseSqlite(builder.Configuration.GetConnectionString("LeaveSqlite"));
+        options.UseSqlite(connectionString);
     else
-        options.UseNpgsql(builder.Configuration.GetConnectionString("Leave"));
+        options.UseNpgsql(connectionString);
 });
 
 builder.Services.AddSingleton(TimeProvider.System);

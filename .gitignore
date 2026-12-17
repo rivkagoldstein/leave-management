@@ -17,3 +17,6 @@ dist/
 .vs/
 .idea/
 *.suo
+
+# Local secrets
+.env

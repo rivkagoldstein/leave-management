@@ -4,9 +4,9 @@ services:
     environment:
       POSTGRES_DB: leave
       POSTGRES_USER: leave
-      POSTGRES_PASSWORD: leave
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +19,7 @@ services:
     build: ./backend
     environment:
       ASPNETCORE_URLS: "http://+:5080"
-      ConnectionStrings__Leave: "Host=db;Port=5432;Database=leave;Username=leave;Password=leave"
+      ConnectionStrings__Leave: "Host=db;Port=5432;Database=leave;Username=leave;Password=${POSTGRES_PASSWORD:?set it in .env}"
     ports:
       - "5080:5080"
     depends_on:
