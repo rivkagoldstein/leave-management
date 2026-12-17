@@ -1,0 +1,8 @@
+.spacer {
+  flex: 1;
+}
+
+.user {
+  font-size: 14px;
+  margin-right: 8px;
+}

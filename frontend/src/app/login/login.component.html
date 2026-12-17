@@ -1,0 +1,48 @@
+<mat-card class="login">
+  <mat-card-header>
+    <mat-card-title>Sign in</mat-card-title>
+  </mat-card-header>
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <mat-card-content class="fields">
+      @if (sessionExpired && !errorMessage()) {
+        <p role="status">{{ sessionExpiredMessage }}</p>
+      }
+
+      <mat-form-field>
+        <mat-label>Username</mat-label>
+        <input matInput formControlName="username" autocomplete="username" />
+        <mat-error>Please enter your username.</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Password</mat-label>
+        <input matInput type="password" formControlName="password" autocomplete="current-password" />
+        <mat-error>Please enter your password.</mat-error>
+      </mat-form-field>
+
+      @if (errorMessage(); as message) {
+        <mat-error role="alert">{{ message }}</mat-error>
+      }
+    </mat-card-content>
+
+    <mat-card-actions align="end">
+      <button mat-flat-button color="primary" type="submit" [disabled]="signingIn()">
+        @if (signingIn()) {
+          <mat-spinner diameter="20" aria-label="Signing in" />
+        } @else {
+          Sign in
+        }
+      </button>
+    </mat-card-actions>
+  </form>
+
+  <mat-card-footer class="demo-users">
+    <p>Demo users:</p>
+    <ul>
+      @for (user of demoUsers; track user.username) {
+        <li>{{ user.username }} / {{ user.password }} ({{ user.role }})</li>
+      }
+    </ul>
+  </mat-card-footer>
+</mat-card>

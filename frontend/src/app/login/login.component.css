@@ -1,0 +1,13 @@
+.login {
+  max-width: 400px;
+  margin: 48px auto;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-users {
+  padding: 0 16px 16px;
+}
