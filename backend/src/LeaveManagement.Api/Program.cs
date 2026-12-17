@@ -19,6 +19,7 @@ builder.Services.AddDbContext<LeaveDbContext>(options =>
         options.UseNpgsql(builder.Configuration.GetConnectionString("Leave"));
 });
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<LeaveRequestService>();
 builder.Services.AddScoped<EmployeeService>();
 builder.Services.AddSingleton<IValidator<CreateLeaveRequest>, CreateLeaveRequestValidator>();

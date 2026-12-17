@@ -16,6 +16,8 @@ public sealed record LeaveRequestResponse(
 
 public sealed record EmployeeResponse(int Id, string Name, int AnnualQuota);
 
+public sealed record EmployeeBalanceResponse(int EmployeeId, int Year, int AnnualQuota, int ReservedDays, int RemainingDays);
+
 public static class ContractMapping
 {
     public static LeaveRequestResponse ToResponse(this LeaveRequest request, string employeeName) =>

@@ -1,3 +1,4 @@
+using LeaveManagement.Api.Common;
 using LeaveManagement.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,4 +18,8 @@ public class EmployeesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct) =>
         Ok(await _employees.GetAllAsync(ct));
+
+    [HttpGet("{id:int}/balance")]
+    public async Task<IActionResult> GetBalance(int id, [FromQuery] int? year, CancellationToken ct) =>
+        this.ToActionResult(await _employees.GetBalanceAsync(id, year, ct), Ok);
 }
