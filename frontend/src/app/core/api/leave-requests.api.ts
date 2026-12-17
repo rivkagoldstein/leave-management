@@ -21,4 +21,8 @@ export class LeaveRequestsApi {
   approve(id: number): Observable<LeaveRequest> {
     return this.http.post<LeaveRequest>(`${this.baseUrl}/${id}/approve`, null);
   }
+
+  reject(id: number): Observable<LeaveRequest> {
+    return this.http.post<LeaveRequest>(`${this.baseUrl}/${id}/reject`, null);
+  }
 }
